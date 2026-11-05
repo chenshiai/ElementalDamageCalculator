@@ -107,7 +107,7 @@ export class VodyanitsaData extends Character implements ICharacterInfo {
     ...S_80_HYDRO_28P,
     {
       label: "遥久之歌",
-      describe: "创造或引爆流荡风旋时，还会使附近敌人的风元素抗性降低35%",
+      describe: "攻击命中时将会使敌人的水元素抗性和冰元素抗性降低",
       effect: [
         {
           type: BuffType.EnemyHydroResistance,

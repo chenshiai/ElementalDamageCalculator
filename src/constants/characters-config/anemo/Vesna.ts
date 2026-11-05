@@ -266,10 +266,9 @@ export class VesnaData extends Character implements ICharacterInfo {
       stackText: "整肃",
     },
     {
-      label: "理典·冬之凯风",
+      label: "理典·冬之凯风·攻击力",
       describe: `辉映·星扩散：依据队伍中角色的元素类型，薇斯纳将获得对应效果。当前队伍中：</br>
 ·每有一位元素类型为冰元素或风元素的角色：薇斯纳的攻击力提升6%；</br>
-·每有一位不为上述元素类型的角色：薇斯纳的元素精通提升25点。</br>
 4命后数值提升为三倍`,
       effect: [
         {
@@ -279,19 +278,32 @@ export class VesnaData extends Character implements ICharacterInfo {
             return 6 * s;
           },
         },
+      ],
+      enable: true,
+      stack: 2,
+      limit: 3,
+      stackable: true,
+      stackText: "冰风角色数量",
+    },
+    {
+      label: "理典·冬之凯风·元素精通",
+      describe: `辉映·星扩散：依据队伍中角色的元素类型，薇斯纳将获得对应效果。当前队伍中：</br>
+·每有一位不为上述元素类型的角色：薇斯纳的元素精通提升25点。</br>
+4命后数值提升为三倍`,
+      effect: [
         {
           type: BuffType.MysteryFixed,
           getValue: (data, s) => {
-            if (data.constellation >= 4) return 75 * (3 - s);
-            return 25 * (3 - s);
+            if (data.constellation >= 4) return 75 * s;
+            return 25 * s;
           },
         },
       ],
       enable: true,
-      stack: 3,
+      stack: 2,
       limit: 3,
       stackable: true,
-      stackText: "冰风角色数量",
+      stackText: "其他元素数量",
     },
     {
       label: "星耀祝礼·散华序饰",
