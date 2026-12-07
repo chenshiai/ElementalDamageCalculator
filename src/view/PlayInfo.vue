@@ -1,11 +1,11 @@
 <template>
-  <textarea name="playinfo" id="playinfo" v-model="value"></textarea>
+  <textarea ref="valueInputRef" name="playinfo" id="playinfo" v-model="value"></textarea>
   <br />
   <button @click="executeAllActions">清空粘贴复制</button>
   <div>{{ fmt }}</div>
   <div v-if="actionSuccess" class="action-success">操作已完成</div>
   <br />
-  <textarea name="playinfo" id="playinfo" v-model="value2"></textarea>
+  <textarea ref="value2InputRef" name="playinfo2" id="playinfo2" v-model="value2"></textarea>
   <br />
   <button @click="pasteFmt2">粘贴</button>
   <div>{{ fmt2 }}</div>
@@ -21,6 +21,7 @@
     <option value="0">100/100</option>
     <option value="1">100/1</option>
   </select>
+  <div v-if="message" class="action-error">{{ message }}</div>
 </template>
 
 <script setup>
@@ -29,7 +30,14 @@ const value = ref("");
 const value2 = ref("");
 const mode = ref("+");
 const mode2 = ref("0");
+
+const valueInputRef = ref(null);
+const value2InputRef = ref(null);
+
 const copySuccess = ref(false);
+const pasteSuccess = ref(false);
+const actionSuccess = ref(false);
+const message = ref("");
 
 const fmt = computed(() => {
   try {
@@ -119,195 +127,121 @@ const fmt2 = computed(() => {
   }
 });
 
+// 状态提示闪烁
+const flash = (flag, duration = 2000) => {
+  flag.value = true;
+  setTimeout(() => {
+    flag.value = false;
+  }, duration);
+};
+
+const showMessage = (text, duration = 4000) => {
+  message.value = text;
+  setTimeout(() => {
+    message.value = "";
+  }, duration);
+};
+
+// 读取剪贴板：仅 https / localhost 等安全上下文下可用，不可用时返回 null
+const readClipboard = async () => {
+  if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+    return null;
+  }
+  try {
+    return await navigator.clipboard.readText();
+  } catch (err) {
+    console.error("粘贴失败:", err);
+    return null;
+  }
+};
+
+// 传统复制方案（无需剪贴板 API）
+const legacyCopy = (text) => {
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+  textArea.style.position = "fixed";
+  textArea.style.left = "-999999px";
+  textArea.style.top = "-999999px";
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch (err) {
+    console.error("降级复制方法也失败了:", err);
+  }
+  document.body.removeChild(textArea);
+  return ok;
+};
+
+// 写入剪贴板：优先 Clipboard API，失败后降级
+const writeClipboard = async (text) => {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (err) {
+      console.error("复制失败:", err);
+    }
+  }
+  return legacyCopy(text);
+};
+
 const copyFmt = async () => {
-  try {
-    // 将数组转换为JSON字符串格式（保留数组结构）
-    const fmtStr = JSON.stringify(fmt.value);
-    // 使用现代的Clipboard API复制文本
-    await navigator.clipboard.writeText(fmtStr);
-
-    // 显示复制成功提示
-    copySuccess.value = true;
-    setTimeout(() => {
-      copySuccess.value = false;
-    }, 2000);
-  } catch (err) {
-    console.error("复制失败:", err);
-    // 降级方案：使用传统的复制方法
-    const textArea = document.createElement("textarea");
-    textArea.value = JSON.stringify(fmt.value);
-    document.body.appendChild(textArea);
-    textArea.select();
-    try {
-      document.execCommand("copy");
-      copySuccess.value = true;
-      setTimeout(() => {
-        copySuccess.value = false;
-      }, 2000);
-    } catch (fallbackErr) {
-      console.error("降级复制方法也失败了:", fallbackErr);
-    }
-    document.body.removeChild(textArea);
+  const ok = await writeClipboard(JSON.stringify(fmt.value));
+  if (ok) {
+    flash(copySuccess);
   }
+  return ok;
 };
-const copyFmt2 = async (mode) => {
-  try {
-    // 将数组转换为JSON字符串格式（保留数组结构）
-    const fmtStr = JSON.stringify(fmt2.value[mode]);
-    // 使用现代的Clipboard API复制文本
-    await navigator.clipboard.writeText(fmtStr);
 
-    // 显示复制成功提示
-    copySuccess.value = true;
-    setTimeout(() => {
-      copySuccess.value = false;
-    }, 2000);
-  } catch (err) {
-    console.error("复制失败:", err);
-    // 降级方案：使用传统的复制方法
-    const textArea = document.createElement("textarea");
-    textArea.value = JSON.stringify(fmt.value);
-    document.body.appendChild(textArea);
-    textArea.select();
-    try {
-      document.execCommand("copy");
-      copySuccess.value = true;
-      setTimeout(() => {
-        copySuccess.value = false;
-      }, 2000);
-    } catch (fallbackErr) {
-      console.error("降级复制方法也失败了:", fallbackErr);
-    }
-    document.body.removeChild(textArea);
+const copyFmt2 = async (index) => {
+  const ok = await writeClipboard(JSON.stringify(fmt2.value[index]));
+  if (ok) {
+    flash(copySuccess);
   }
+  return ok;
 };
 
-// 保留原有功能，但通过新的统一函数调用
-const clearFmt = () => {
-  value.value = "";
-};
-
-// 创建一个统一的操作状态变量
-const actionSuccess = ref(false);
-
-// 一键执行清空、粘贴、复制三个操作的函数
-const executeAllActions = async () => {
-  try {
-    // 1. 首先清空现有内容
-    clearFmt();
-
-    // 2. 然后执行粘贴操作
-    // 先重置粘贴成功状态
-    pasteSuccess.value = false;
-    // 执行粘贴
-    await pasteFmt();
-
-    // 3. 最后执行复制操作
-    // 先重置复制成功状态
-    copySuccess.value = false;
-    // 执行复制
-    await copyFmt();
-
-    // 4. 显示统一的操作成功提示
-    actionSuccess.value = true;
-    setTimeout(() => {
-      actionSuccess.value = false;
-    }, 2000);
-  } catch (error) {
-    console.error("执行操作时出错:", error);
-    alert("操作执行失败，请重试");
-  }
-};
-
-// 粘贴功能实现
-const pasteSuccess = ref(false);
 const pasteFmt = async () => {
-  try {
-    // 使用现代的Clipboard API读取剪贴板内容
-    const text = await navigator.clipboard.readText();
-
-    // 设置到value中
-    value.value = text;
-
-    // 显示粘贴成功提示
-    pasteSuccess.value = true;
-    setTimeout(() => {
-      pasteSuccess.value = false;
-    }, 2000);
-  } catch (err) {
-    console.error("粘贴失败:", err);
-
-    // 降级方案：使用传统的粘贴方法（需要用户手动确认）
-    try {
-      const textArea = document.createElement("textarea");
-      textArea.style.position = "fixed";
-      textArea.style.left = "-999999px";
-      textArea.style.top = "-999999px";
-      document.body.appendChild(textArea);
-
-      // 选择textarea并触发粘贴操作
-      textArea.focus();
-      document.execCommand("paste");
-
-      // 获取粘贴的内容
-      value.value = textArea.value;
-
-      // 显示粘贴成功提示
-      pasteSuccess.value = true;
-      setTimeout(() => {
-        pasteSuccess.value = false;
-      }, 2000);
-
-      document.body.removeChild(textArea);
-    } catch (fallbackErr) {
-      console.error("降级粘贴方法也失败了:", fallbackErr);
-      alert("粘贴失败，请手动粘贴内容");
-    }
+  const text = await readClipboard();
+  if (text === null) {
+    // 浏览器未开放剪贴板读取权限，聚焦输入框让用户手动粘贴
+    valueInputRef.value?.focus();
+    showMessage("当前环境无法读取剪贴板（需 https 或 localhost），已聚焦输入框，请按 Ctrl+V 粘贴");
+    return false;
   }
+  value.value = text;
+  flash(pasteSuccess);
+  return true;
 };
+
 const pasteFmt2 = async () => {
-  try {
-    // 使用现代的Clipboard API读取剪贴板内容
-    const text = await navigator.clipboard.readText();
-
-    // 设置到value中
-    value2.value = text;
-
-    // 显示粘贴成功提示
-    pasteSuccess.value = true;
-    setTimeout(() => {
-      pasteSuccess.value = false;
-    }, 2000);
-  } catch (err) {
-    console.error("粘贴失败:", err);
-
-    // 降级方案：使用传统的粘贴方法（需要用户手动确认）
-    try {
-      const textArea = document.createElement("textarea");
-      textArea.style.position = "fixed";
-      textArea.style.left = "-999999px";
-      textArea.style.top = "-999999px";
-      document.body.appendChild(textArea);
-
-      // 选择textarea并触发粘贴操作
-      textArea.focus();
-      document.execCommand("paste");
-
-      // 获取粘贴的内容
-      value.value = textArea.value;
-
-      // 显示粘贴成功提示
-      pasteSuccess.value = true;
-      setTimeout(() => {
-        pasteSuccess.value = false;
-      }, 2000);
-
-      document.body.removeChild(textArea);
-    } catch (fallbackErr) {
-      console.error("降级粘贴方法也失败了:", fallbackErr);
-      alert("粘贴失败，请手动粘贴内容");
-    }
+  const text = await readClipboard();
+  if (text === null) {
+    value2InputRef.value?.focus();
+    showMessage("当前环境无法读取剪贴板（需 https 或 localhost），已聚焦输入框，请按 Ctrl+V 粘贴");
+    return false;
   }
+  value2.value = text;
+  flash(pasteSuccess);
+  return true;
+};
+
+// 一键执行粘贴、复制（粘贴会覆盖原有内容，无需先清空）
+const executeAllActions = async () => {
+  message.value = "";
+  const pasted = await pasteFmt();
+  if (!pasted) {
+    return;
+  }
+  const copied = await copyFmt();
+  if (!copied) {
+    showMessage("复制失败，请手动复制上方内容");
+    return;
+  }
+  flash(actionSuccess);
 };
 // https://lunaris.moe/characters
 </script>
@@ -338,5 +272,15 @@ const pasteFmt2 = async () => {
   background-color: #fff7e6;
   color: #fa8c16;
   border-color: #ffd591;
+}
+
+.action-error {
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid #ffccc7;
+  border-radius: 4px;
+  font-size: 12px;
+  background-color: #fff2f0;
+  color: #ff4d4f;
 }
 </style>

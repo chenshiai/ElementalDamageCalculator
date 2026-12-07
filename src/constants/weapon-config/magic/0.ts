@@ -45,3 +45,4 @@ export * from "./Catalyst_FairyGarden";
 export * from "./SandMemoria";
 export * from "./GlintstoneCatalyst";
 export * from "./Catalyst_Bludnye";
+export * from "./Catalyst_Chernaya";

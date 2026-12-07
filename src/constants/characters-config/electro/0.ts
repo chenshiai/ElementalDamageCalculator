@@ -19,3 +19,5 @@ export * from "./PlayerBoy";
 export * from "./PlayerGirl";
 export * from "./Flins";
 export * from "./Alyosha";
+export * from "./Mitya";
+export * from "./Valeriy"
